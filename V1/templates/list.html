@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block title %}{{ real_name | label }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>
+            {{ real_name | label }}
+            <span class="badge {% if jenis_koleksi == 'Inti' %}badge-core{% elif jenis_koleksi == 'Khusus Node' %}badge-unique{% else %}badge-extra{% endif %}">
+                {{ jenis_koleksi }}
+            </span>
+        </h2>
+        <p class="subtitle">
+            Total {{ documents | length }} dokumen pada koleksi <code>{{ real_name }}</code> &mdash;
+            Node <strong>{{ node_name }}</strong> (<code>{{ node_host }}</code>) &mdash;
+            Hak Akses: <strong>{{ perms.mode_label }}</strong>
+        </p>
+    </div>
+    <div class="header-actions">
+        {% if not is_own_node %}
+        <a href="{{ url_for('dashboard', node='self') }}" class="btn btn-secondary">
+            &larr; Node {{ my_node_name }}
+        </a>
+        {% endif %}
+        {% if perms.can_create %}
+        <a href="{{ url_for('manage_collection', collection=collection, action='tambah') }}" class="btn btn-primary">
+            + Tambah Data
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+{% if db_error %}
+<div class="alert alert-error">{{ db_error }}</div>
+{% endif %}
+
+<section class="card">
+    {% if documents %}
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th class="col-no">No</th>
+                    {% for col_name in columns %}
+                        <th>{{ col_name | label }}</th>
+                    {% endfor %}
+                    {% if perms.can_update or perms.can_delete %}
+                        <th class="col-aksi">Aksi</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for doc in documents %}
+                <tr>
+                    <td>{{ loop.index }}</td>
+                    {% for col_name in columns %}
+                        {% set val = doc.get(col_name) | format_val %}
+                        <td>{{ val if val != '' else '-' }}</td>
+                    {% endfor %}
+                    {% if perms.can_update or perms.can_delete %}
+                    <td>
+                        <div class="action-group">
+                            {% if perms.can_update %}
+                            <a href="{{ url_for('manage_collection', collection=collection, action='edit', id=doc['_id']) }}"
+                               class="btn btn-secondary btn-sm">
+                                Edit
+                            </a>
+                            {% endif %}
+                            {% if perms.can_delete %}
+                            <form method="post"
+                                  action="{{ url_for('manage_collection', collection=collection) }}"
+                                  class="inline-form">
+                                <input type="hidden" name="action" value="hapus">
+                                <input type="hidden" name="id" value="{{ doc['_id'] }}">
+                                <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>Belum ada data pada koleksi <strong>{{ real_name | label }}</strong> di Node {{ node_name }}.</p>
+        {% if perms.can_create %}
+        <a href="{{ url_for('manage_collection', collection=collection, action='tambah') }}" class="btn btn-primary">
+            + Tambah Data Pertama
+        </a>
+        {% endif %}
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}PerpustakaanQta{% endblock %} - Node {{ node_name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="layout">
+        <!-- Sidebar Kiri -->
+        <aside class="sidebar">
+            <div class="brand">
+                <h1>PerpustakaanQta</h1>
+                {% if is_authorized %}
+                    <div class="brand-badges">
+                        <span class="role-pill role-{{ my_role }}">{{ my_role_label }}</span>
+                    </div>
+                    <p class="db-label">{{ my_owner }} &middot; {{ my_node_name }}</p>
+                    <p class="db-label">IP Anda: {{ my_host }}</p>
+                {% else %}
+                    <p class="node-badge node-badge-error">IP Belum Terdaftar</p>
+                    <p class="db-label">IP Anda: {{ node_host }}</p>
+                {% endif %}
+            </div>
+
+            {% if is_authorized %}
+            <nav class="nav-menu">
+                <a href="{{ url_for('dashboard') }}"
+                   class="nav-link {% if active_menu == 'dashboard' %}active{% endif %}">
+                    Dashboard
+                </a>
+
+                {% if perms.can_manage_roles %}
+                <a href="{{ url_for('konektor') }}"
+                   class="nav-link nav-link-konektor {% if active_menu == 'konektor' %}active{% endif %}">
+                    Konektor (Role)
+                </a>
+                {% endif %}
+
+                <!-- Daftar Database Cabang: Hijau (Aktif) di atas, Merah (Offline) di bawah -->
+                <div class="nav-section">Database Cabang</div>
+                <div class="sidebar-db-list" id="sidebar-db-list">
+                    {% for item in sidebar_nodes %}
+                    <a href="{{ url_for('dashboard', node=item.name) }}"
+                       class="sidebar-db-item {% if item.connected %}is-online{% else %}is-offline{% endif %}{% if item.name == node_name %} is-current{% endif %}">
+                        <span class="db-status-dot"></span>
+                        <span class="sidebar-db-info">
+                            <span class="sidebar-db-name">
+                                {{ item.name }}
+                                {% if item.name == my_node_name %}
+                                    <span class="sidebar-self-tag">Anda</span>
+                                {% endif %}
+                            </span>
+                            <span class="sidebar-db-ip">{{ item.host }}</span>
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+
+                {% if core_collections %}
+                <div class="nav-section">Koleksi Inti ({{ node_name }})</div>
+                {% for col in core_collections %}
+                <a href="{{ url_for('manage_collection', collection=col) }}"
+                   class="nav-link {% if active_menu == col %}active{% endif %}">
+                    {{ col | label }}
+                </a>
+                {% endfor %}
+                {% endif %}
+
+                {% if unique_collections %}
+                <div class="nav-section">Koleksi Khusus ({{ node_category }})</div>
+                {% for col in unique_collections %}
+                <a href="{{ url_for('manage_collection', collection=col) }}"
+                   class="nav-link {% if active_menu == col %}active{% endif %}">
+                    {{ col | label }}
+                </a>
+                {% endfor %}
+                {% endif %}
+
+                {% if extra_collections %}
+                <div class="nav-section">Koleksi Tambahan DB</div>
+                {% for col in extra_collections %}
+                <a href="{{ url_for('manage_collection', collection=col) }}"
+                   class="nav-link {% if active_menu == col %}active{% endif %}">
+                    {{ col | label }}
+                </a>
+                {% endfor %}
+                {% endif %}
+            </nav>
+            {% endif %}
+        </aside>
+
+        <!-- Konten Utama Kanan -->
+        <main class="main-content">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="alerts">
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category }}">{{ message }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    {% if is_authorized %}
+    <!-- Poller realtime 1 detik untuk daftar Database Cabang di Sidebar & Dashboard -->
+    <script>
+    (function () {
+        const sidebarList = document.getElementById("sidebar-db-list");
+        const statusUrl = "{{ url_for('api_nodes_status') }}";
+        const dashboardBaseUrl = "{{ url_for('dashboard') }}";
+
+        function escapeHtml(text) {
+            return String(text ?? "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        function renderSidebarNodes(data) {
+            if (!sidebarList || !Array.isArray(data.nodes)) return;
+            const myNode = data.my_node || "";
+            const viewingNode = data.viewing_node || "";
+
+            sidebarList.innerHTML = data.nodes.map((item) => {
+                const stateCls = item.connected ? "is-online" : "is-offline";
+                const currentCls = item.name === viewingNode ? " is-current" : "";
+                const selfTag = item.name === myNode
+                    ? ' <span class="sidebar-self-tag">Anda</span>'
+                    : "";
+                const href = `${dashboardBaseUrl}?node=${encodeURIComponent(item.name)}`;
+
+                return `
+                    <a href="${href}" class="sidebar-db-item ${stateCls}${currentCls}">
+                        <span class="db-status-dot"></span>
+                        <span class="sidebar-db-info">
+                            <span class="sidebar-db-name">${escapeHtml(item.name)}${selfTag}</span>
+                            <span class="sidebar-db-ip">${escapeHtml(item.host)}</span>
+                        </span>
+                    </a>
+                `;
+            }).join("");
+        }
+
+        async function pollRealtimeStatus() {
+            try {
+                const res = await fetch(statusUrl, { cache: "no-store" });
+                if (res.ok) {
+                    const data = await res.json();
+                    renderSidebarNodes(data);
+                    if (typeof window.onNodesStatusUpdate === "function") {
+                        window.onNodesStatusUpdate(data);
+                    }
+                }
+            } catch (err) {
+                // Pertahankan tampilan terakhir jika koneksi sesaat gagal
+            } finally {
+                setTimeout(pollRealtimeStatus, 1000);
+            }
+        }
+
+        setTimeout(pollRealtimeStatus, 1000);
+    })();
+    </script>
+    {% endif %}
+</body>
+</html>

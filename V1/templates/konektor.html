@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block title %}Konektor (Role Perangkat){% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Konektor &mdash; Pengaturan Role Perangkat</h2>
+        <p class="subtitle">
+            Halaman khusus Administrator (<strong>{{ my_owner }}</strong>) untuk mengatur hak akses tiap komputer node cabang.
+        </p>
+    </div>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">&larr; Kembali ke Dashboard</a>
+</div>
+
+<!-- Ringkasan Matriks Hak Akses Role -->
+<section class="role-legend-grid">
+    {% for role_key, role_info in roles_config.items() %}
+    <div class="role-legend-card">
+        <span class="badge role-badge-{{ role_key }}">{{ role_info.label }}</span>
+        <p>{{ role_info.deskripsi }}</p>
+    </div>
+    {% endfor %}
+</section>
+
+<!-- Tabel Pengaturan Role Tiap Perangkat -->
+<section class="card">
+    <div class="card-header">
+        <h3>Daftar Perangkat &amp; Hak Akses (7 Node Cabang)</h3>
+    </div>
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th class="col-no">No</th>
+                    <th>Status</th>
+                    <th>Cabang</th>
+                    <th>Nama Pengguna</th>
+                    <th>Laptop</th>
+                    <th>IP Address</th>
+                    <th>Role Saat Ini</th>
+                    <th>Ubah Role</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for dev in devices %}
+                <tr class="{% if not dev.connected %}row-offline{% endif %}">
+                    <td>{{ loop.index }}</td>
+                    <td>
+                        {% if dev.connected %}
+                            <span class="badge badge-online">Terhubung</span>
+                        {% else %}
+                            <span class="badge badge-offline">Tidak Terhubung</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <strong>{{ dev.name }}</strong>
+                        <div class="cell-sub">{{ dev.kategori }}</div>
+                    </td>
+                    <td>
+                        <strong>{{ dev.pemilik }}</strong>
+                        <div class="cell-sub">{{ dev.nim }}</div>
+                    </td>
+                    <td>
+                        {% if dev.laptop != '-' %}
+                            <code>{{ dev.laptop }}</code>
+                        {% else %}
+                            <span class="text-muted">-</span>
+                        {% endif %}
+                    </td>
+                    <td><code>{{ dev.host }}</code></td>
+                    <td>
+                        <span class="badge role-badge-{{ dev.role }}">{{ dev.role_label }}</span>
+                    </td>
+                    <td>
+                        {% if dev.is_primary_admin %}
+                            <span class="text-muted">Administrator Utama</span>
+                        {% else %}
+                            <form method="post" action="{{ url_for('konektor') }}" class="role-form">
+                                <input type="hidden" name="node_name" value="{{ dev.name }}">
+                                <select name="role" class="role-select">
+                                    {% for role_key, role_info in roles_config.items() %}
+                                    <option value="{{ role_key }}" {% if dev.role == role_key %}selected{% endif %}>
+                                        {{ role_info.label }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-primary btn-sm">Simpan</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {% if mode == 'edit' %}Edit{% else %}Tambah{% endif %} {{ collection | label }}
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>
+            {% if mode == 'edit' %}Edit Data{% else %}Tambah Data{% endif %} {{ real_name | label }}
+        </h2>
+        <p class="subtitle">
+            Node <strong>{{ node_name }}</strong> (<code>{{ node_host }}</code>) &mdash;
+            Form dibuat otomatis berdasarkan field dokumen pada koleksi <code>{{ real_name }}</code>.
+        </p>
+    </div>
+    <a href="{{ url_for('manage_collection', collection=collection) }}" class="btn btn-secondary">
+        &larr; Kembali
+    </a>
+</div>
+
+<section class="card form-card">
+    <form method="post" action="{{ url_for('manage_collection', collection=collection) }}">
+        <input type="hidden" name="action" value="{{ mode }}">
+        {% if mode == 'edit' %}
+            <input type="hidden" name="id" value="{{ doc_id }}">
+        {% endif %}
+
+        <!-- Input otomatis berdasarkan daftar field dokumen (ENUM memakai dropdown select) -->
+        {% for field in fields %}
+        <div class="form-group">
+            <label for="field__{{ field }}">{{ field | label }}</label>
+            {% if field | lower in enum_fields %}
+            <select id="field__{{ field }}" name="field__{{ field }}" required>
+                {% for option in enum_fields[field | lower] %}
+                <option value="{{ option }}" {% if enum_selected.get(field) == option %}selected{% endif %}>
+                    {{ option }}
+                </option>
+                {% endfor %}
+            </select>
+            {% else %}
+            <input type="text"
+                   id="field__{{ field }}"
+                   name="field__{{ field }}"
+                   value="{{ doc.get(field, '') | format_val }}"
+                   placeholder="Masukkan {{ field | label | lower }}">
+            {% endif %}
+        </div>
+        {% endfor %}
+
+        <!-- Bagian opsional untuk menambah field kustom baru -->
+        <div class="extra-field-box">
+            <p class="extra-field-title">Tambah Field Baru (Opsional)</p>
+            <div class="extra-field-row">
+                <div class="form-group">
+                    <label for="extra_key">Nama Field</label>
+                    <input type="text" id="extra_key" name="extra_key" placeholder="Contoh: catatan">
+                </div>
+                <div class="form-group">
+                    <label for="extra_value">Nilai Field</label>
+                    <input type="text" id="extra_value" name="extra_value" placeholder="Masukkan isi field">
+                </div>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">
+                {% if mode == 'edit' %}Simpan Perubahan{% else %}Simpan Data{% endif %}
+            </button>
+            <a href="{{ url_for('manage_collection', collection=collection) }}" class="btn btn-secondary">
+                Batal
+            </a>
+        </div>
+    </form>
+</section>
+{% endblock %}

@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+{% if unauthorized_ip %}
+<div class="page-header">
+    <div>
+        <h2>Akses Ditolak &mdash; IP Belum Terdaftar</h2>
+        <p class="subtitle">
+            IP komputer Anda <code>{{ unauthorized_ip }}</code> tidak cocok dengan 7 node cabang PerpustakaanQta.
+        </p>
+    </div>
+</div>
+
+<div class="alert alert-error">
+    Atur IP statis Ethernet (RJ45) komputer Anda sesuai tabel node di bawah ini (Subnet Mask <code>255.255.255.0</code>) agar otomatis dikenali oleh sistem.
+</div>
+
+<section class="card">
+    <div class="card-header">
+        <h3>Daftar IP Unik 7 Node Cabang</h3>
+    </div>
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th class="col-no">No</th>
+                    <th>Nama</th>
+                    <th>NIM</th>
+                    <th>IP Address</th>
+                    <th>Lokasi Cabang</th>
+                    <th>Modul / Database</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for nama_node, info in all_nodes.items() %}
+                <tr>
+                    <td>{{ loop.index }}</td>
+                    <td>{{ info.pemilik }}</td>
+                    <td><code>{{ info.nim }}</code></td>
+                    <td><strong><code>{{ info.host }}</code></strong></td>
+                    <td>{{ nama_node }}</td>
+                    <td>{{ info.kategori }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{% elif access_denied_message %}
+<div class="page-header">
+    <div>
+        <h2>Akses Ditolak (403)</h2>
+        <p class="subtitle">Role Anda: <strong>{{ my_role_label }}</strong> &mdash; Perangkat {{ my_node_name }} (<code>{{ my_host }}</code>)</p>
+    </div>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-primary">&larr; Kembali ke Dashboard</a>
+</div>
+
+<div class="alert alert-error">{{ access_denied_message }}</div>
+
+{% else %}
+<div class="page-header">
+    <div>
+        <h2>
+            Dashboard Node {{ node_name }}
+            <span class="badge role-badge-{{ my_role }}">{{ my_role_label }}</span>
+        </h2>
+        <p class="subtitle">
+            Pemilik DB: {{ node_owner }} ({{ node_nim }}) &mdash; IP <code>{{ node_host }}</code> &mdash; Modul {{ node_category }} &mdash; Database <code>{{ db_name }}</code>
+        </p>
+    </div>
+    {% if not is_own_node %}
+    <a href="{{ url_for('dashboard', node='self') }}" class="btn btn-secondary">
+        &larr; Kembali ke Node {{ my_node_name }} (Anda)
+    </a>
+    {% endif %}
+</div>
+
+<!-- Banner Informasi Mode Hak Akses Aktif -->
+<div class="access-banner {% if perms.can_delete %}access-full{% elif perms.can_create %}access-partial{% else %}access-readonly{% endif %}">
+    <div>
+        <strong>Hak Akses di Node {{ node_name }}:</strong> {{ perms.mode_label }}
+        {% if not is_own_node %}
+            <span class="access-note">(Anda masuk dari perangkat {{ my_node_name }} &middot; {{ my_owner }})</span>
+        {% endif %}
+    </div>
+    <div class="perm-tags">
+        <span class="perm-tag perm-yes">Lihat</span>
+        <span class="perm-tag {% if perms.can_create %}perm-yes{% else %}perm-no{% endif %}">Tambah</span>
+        <span class="perm-tag {% if perms.can_update %}perm-yes{% else %}perm-no{% endif %}">Ubah</span>
+        <span class="perm-tag {% if perms.can_delete %}perm-yes{% else %}perm-no{% endif %}">Hapus</span>
+    </div>
+</div>
+
+{% if db_error %}
+<div class="alert alert-error">{{ db_error }}</div>
+{% endif %}
+
+<!-- Ringkasan Node -->
+<section class="summary-grid">
+    <div class="summary-card">
+        <span class="summary-label">Database Cabang Dibuka</span>
+        <strong class="summary-value">{{ node_name }}</strong>
+    </div>
+    <div class="summary-card">
+        <span class="summary-label">IP Database Target</span>
+        <strong class="summary-value">{{ node_host }}</strong>
+    </div>
+    <div class="summary-card">
+        <span class="summary-label">Role Perangkat Anda</span>
+        <strong class="summary-value">{{ my_role_label }}</strong>
+    </div>
+    <div class="summary-card">
+        <span class="summary-label">Total Dokumen</span>
+        <strong class="summary-value">{{ total_dokumen }}</strong>
+    </div>
+</section>
+
+<!-- Tabel Jumlah Dokumen Tiap Collection -->
+<section class="card">
+    <div class="card-header">
+        <h3>Daftar Koleksi &amp; Jumlah Dokumen (Database <code>{{ node_host }}/{{ db_name }}</code>)</h3>
+    </div>
+    {% if stats %}
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th class="col-no">No</th>
+                    <th>Nama Koleksi</th>
+                    <th>Jenis</th>
+                    <th>Jumlah Dokumen</th>
+                    <th class="col-aksi">Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in stats %}
+                <tr>
+                    <td>{{ loop.index }}</td>
+                    <td><strong>{{ item.real_name | label }}</strong> <code>({{ item.real_name }})</code></td>
+                    <td>
+                        <span class="badge {% if item.jenis == 'Inti' %}badge-core{% elif item.jenis == 'Khusus Node' %}badge-unique{% else %}badge-extra{% endif %}">
+                            {{ item.jenis }}
+                        </span>
+                    </td>
+                    <td>{{ item.count }}</td>
+                    <td>
+                        <a href="{{ url_for('manage_collection', collection=item.slug) }}" class="btn btn-primary btn-sm">
+                            {% if perms.can_create or perms.can_update or perms.can_delete %}Kelola Data{% else %}Lihat Data{% endif %}
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>Belum ada koleksi pada database <code>{{ db_name }}</code> di node ini.</p>
+    </div>
+    {% endif %}
+</section>
+
+<!-- Tabel Status Koneksi & Koleksi Seluruh Node Cabang (Auto-Refresh Realtime 1 Detik) -->
+<section class="card section-gap">
+    <div class="card-header card-header-flex">
+        <div class="card-title-group">
+            <h3>Status Koneksi &amp; Koleksi Node Cabang</h3>
+            <span class="live-indicator" title="Diperbarui otomatis setiap 1 detik">
+                <span class="live-dot"></span>
+                Realtime &middot; <span id="nodes-updated-at">{{ nodes_updated_at }}</span>
+            </span>
+        </div>
+        <div class="status-pills">
+            <span class="badge badge-online" id="connected-count-badge">{{ connected_count }} Terhubung</span>
+            <span class="badge badge-offline" id="disconnected-count-badge">{{ disconnected_count }} Tidak Terhubung</span>
+        </div>
+    </div>
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th class="col-no">No</th>
+                    <th>Status</th>
+                    <th>Cabang</th>
+                    <th>Nama Pengguna</th>
+                    <th>Role</th>
+                    <th>Laptop</th>
+                    <th>IP Address</th>
+                    <th>Koleksi Node</th>
+                    <th class="col-aksi">Akses DB</th>
+                </tr>
+            </thead>
+            <tbody id="nodes-status-body">
+                {% for item in node_statuses %}
+                <tr class="{% if not item.connected %}row-offline{% endif %}">
+                    <td>{{ loop.index }}</td>
+                    <td>
+                        {% if item.connected %}
+                            <span class="badge badge-online">Terhubung</span>
+                        {% else %}
+                            <span class="badge badge-offline">Tidak Terhubung</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <strong>{{ item.name }}</strong>
+                        {% if item.name == my_node_name %}
+                            <span class="badge badge-self">Anda</span>
+                        {% endif %}
+                        <div class="cell-sub">{{ item.kategori }}</div>
+                    </td>
+                    <td>
+                        <strong>{{ item.pemilik }}</strong>
+                        <div class="cell-sub">{{ item.nim }}</div>
+                    </td>
+                    <td>
+                        <span class="badge role-badge-{{ item.role }}">{{ item.role_label }}</span>
+                    </td>
+                    <td>
+                        {% if item.laptop != '-' %}
+                            <code>{{ item.laptop }}</code>
+                        {% else %}
+                            <span class="text-muted">-</span>
+                        {% endif %}
+                    </td>
+                    <td><code>{{ item.host }}</code></td>
+                    <td>
+                        <div class="chip-list">
+                            {% if item.collections %}
+                                {% for col in item.collections %}
+                                    <span class="col-chip {% if not item.connected %}col-chip-muted{% endif %}">{{ col }}</span>
+                                {% endfor %}
+                            {% else %}
+                                <span class="text-muted">Belum ada koleksi</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        {% if item.name == node_name %}
+                            <span class="badge badge-core">Sedang Dibuka</span>
+                        {% elif item.connected %}
+                            <a href="{{ url_for('dashboard', node=item.name) }}" class="btn btn-secondary btn-sm">Buka DB</a>
+                        {% else %}
+                            <span class="text-muted">Offline</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- Callback pembaruan tabel Dashboard dari poller realtime 1 detik di base.html -->
+<script>
+(function () {
+    const tbody = document.getElementById("nodes-status-body");
+    const connectedBadge = document.getElementById("connected-count-badge");
+    const disconnectedBadge = document.getElementById("disconnected-count-badge");
+    const updatedAtEl = document.getElementById("nodes-updated-at");
+    const dashboardBaseUrl = "{{ url_for('dashboard') }}";
+
+    function escapeHtml(text) {
+        return String(text ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    window.onNodesStatusUpdate = function (data) {
+        const myNode = data.my_node || "";
+        const viewingNode = data.viewing_node || "";
+        connectedBadge.textContent = `${data.connected_count} Terhubung`;
+        disconnectedBadge.textContent = `${data.disconnected_count} Tidak Terhubung`;
+        updatedAtEl.textContent = data.updated_at || "-";
+
+        tbody.innerHTML = data.nodes.map((item, idx) => {
+            const statusBadge = item.connected
+                ? '<span class="badge badge-online">Terhubung</span>'
+                : '<span class="badge badge-offline">Tidak Terhubung</span>';
+            const selfBadge = item.name === myNode
+                ? ' <span class="badge badge-self">Anda</span>'
+                : '';
+            const roleBadge = `<span class="badge role-badge-${escapeHtml(item.role)}">${escapeHtml(item.role_label)}</span>`;
+            const laptopHtml = item.laptop && item.laptop !== "-"
+                ? `<code>${escapeHtml(item.laptop)}</code>`
+                : '<span class="text-muted">-</span>';
+            const chipsHtml = item.collections && item.collections.length > 0
+                ? item.collections.map((col) => {
+                    const cls = item.connected ? "col-chip" : "col-chip col-chip-muted";
+                    return `<span class="${cls}">${escapeHtml(col)}</span>`;
+                }).join("")
+                : '<span class="text-muted">Belum ada koleksi</span>';
+
+            let actionHtml = '<span class="text-muted">Offline</span>';
+            if (item.name === viewingNode) {
+                actionHtml = '<span class="badge badge-core">Sedang Dibuka</span>';
+            } else if (item.connected) {
+                const targetUrl = `${dashboardBaseUrl}?node=${encodeURIComponent(item.name)}`;
+                actionHtml = `<a href="${targetUrl}" class="btn btn-secondary btn-sm">Buka DB</a>`;
+            }
+
+            return `
+                <tr class="${item.connected ? "" : "row-offline"}">
+                    <td>${idx + 1}</td>
+                    <td>${statusBadge}</td>
+                    <td>
+                        <strong>${escapeHtml(item.name)}</strong>${selfBadge}
+                        <div class="cell-sub">${escapeHtml(item.kategori)}</div>
+                    </td>
+                    <td>
+                        <strong>${escapeHtml(item.pemilik)}</strong>
+                        <div class="cell-sub">${escapeHtml(item.nim)}</div>
+                    </td>
+                    <td>${roleBadge}</td>
+                    <td>${laptopHtml}</td>
+                    <td><code>${escapeHtml(item.host)}</code></td>
+                    <td><div class="chip-list">${chipsHtml}</div></td>
+                    <td>${actionHtml}</td>
+                </tr>
+            `;
+        }).join("");
+    };
+})();
+</script>
+{% endif %}
+{% endblock %}
